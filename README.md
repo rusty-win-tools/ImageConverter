@@ -1,0 +1,79 @@
+<p align="center"><img src="docs/images/banner.svg" width="100%" alt="Rusty Image Converter: Convert and resize batches of pictures"></p>
+<h1 align="center"><img src="docs/images/icon.svg" width="40" height="40" align="middle" alt=""> Rusty Image Converter</h1>
+<p align="center"><a href="#windows-downloads">Install</a> &middot; <a href="#convert-images">Convert images</a> &middot; <a href="#limits-and-privacy">Privacy</a> &middot; <a href="#build-and-test">Build</a> &middot; <a href="https://github.com/rusty-win-tools/ImageConverter/blob/main/docs/images/icon.ico?raw=true">Windows icon</a></p>
+
+Convert a folder's worth of still images to new files on Windows. Preview the selected source, check the final dimensions and choose how to handle transparency before starting the batch.
+
+## Windows downloads
+
+Sign in to GitHub with access to this repository. Check **Settings > System > About > System type** if you're unsure which file to use.
+
+| Your PC | Installer | Portable |
+| --- | --- | --- |
+| Intel or AMD (x64) | [Install x64](https://github.com/rusty-win-tools/ImageConverter/releases/latest/download/ImageConverter-windows-x64.msi) | [x64 ZIP](https://github.com/rusty-win-tools/ImageConverter/releases/latest/download/ImageConverter-windows-x64.zip) |
+| Windows on Arm (ARM64) | [Install ARM64](https://github.com/rusty-win-tools/ImageConverter/releases/latest/download/ImageConverter-windows-arm64.msi) | [ARM64 ZIP](https://github.com/rusty-win-tools/ImageConverter/releases/latest/download/ImageConverter-windows-arm64.zip) |
+
+- **Installer:** Close the app before updating. Run the MSI, then open **Rusty Image Converter** from Start. It installs for your account only. Uninstall in **Settings > Apps** without removing your data or portable copies.
+- **Portable:** Extract the ZIP to a folder and run `ImageConverter.exe`. No setup is required.
+
+The [latest release](https://github.com/rusty-win-tools/ImageConverter/releases/latest) includes standalone executables and checksums.
+To check a download, compare its `Get-FileHash` result in PowerShell with the entry for that filename in `SHA256SUMS.txt`.
+
+Use Windows 10 or 11 with a graphics driver that supports OpenGL. No separate image codecs, administrator rights or account are required.
+
+## Convert images
+
+1. Drop local files onto the window or choose **Add files** (`Ctrl+O`). Select up to 128 files at a time. The queue accepts PNG, JPEG/JFIF, BMP, WebP, single-page TIFF and still GIF.
+2. Select a row, click the preview or press `Ctrl+I` for the full path and details. Orientation is applied before measuring. The preview uses the chosen background, not a simulation of compression artifacts.
+3. Choose an output format. Keep original dimensions, limit the long edge, or fit inside a width × height box in pixels. Images keep their proportions and are not cropped or enlarged.
+4. Leave **Save to** set to **Beside each original**, or choose a writable local folder (`Ctrl+D`). Press **Convert** (`Ctrl+Enter`). The same settings apply to all unsaved rows.
+5. Select **Show file** or open **Saved files** to find a copy in Explorer or copy its path. If a row fails, open **Details**, fix the problem and convert again. Saved rows are skipped until all succeed, when **Convert again** makes a fresh set.
+
+| Output | Settings |
+| --- | --- |
+| PNG | Lossless, optional stronger compression, optional transparency |
+| JPEG | Quality 1–100, white or black background |
+| WebP | Lossless, optional transparency |
+| BMP | Uncompressed RGB, white or black background |
+| TIFF | Uncompressed single page, optional transparency |
+
+Transparent areas appear over a checkerboard when **Keep transparency** is on. Turning it off composites the image onto the chosen background. Resizing uses Lanczos filtering with premultiplied alpha for transparent edges.
+
+### Shortcuts and safe saving
+
+- `Ctrl+Up` / `Ctrl+Down` select a row. `Delete` removes the focused row; **Clear queue** removes all rows. Neither deletes files.
+- `Esc` closes details or cancels a batch. Cancellation and closing wait for the active codec operation; finished copies stay intact.
+- `Tab` / `Shift+Tab` move focus. `Ctrl+B` toggles the sidebar. Theme controls are at the bottom of the sidebar.
+
+The app writes a staging file in the destination and publishes only a complete, nonempty copy. For example, `Beach.jpg` becomes `Beach - converted.png`, then `Beach - converted (2).png`. A pre-existing file is never replaced. Allow enough space for the new files.
+
+## Limits and privacy
+
+Processing is offline, one file at a time. The app does not upload images, contact a conversion service or store the queue, thumbnails or export list between sessions. Appearance and the session lock live under `%LOCALAPPDATA%\Rusty\ImageConverter`. Windows file dialogs, the clipboard and any sync software for folders you choose operate independently.
+
+Use local drive paths, not network shares. Animated PNG, WebP and GIF and multi-page TIFF are rejected rather than silently reduced to one frame. Some specialized TIFF layouts are unsupported. Sources must be at most 48 megapixels, 16,384 pixels per side, 256 MiB on disk and 256 MiB of decoded pixels; working buffers require additional memory. Color output is 8-bit RGB or RGBA. Original metadata, including GPS, embedded color profiles and print resolution, is not copied. Keep the original for high-bit-depth or color-managed work.
+
+## Build and test
+
+Use current stable Rust with the Windows MSVC target, Visual Studio C++ Build Tools and the Windows SDK (including `rc.exe`). For ARM64, install the matching Rust target and MSVC tools. From a developer PowerShell in this repository:
+
+```powershell
+cargo test --locked
+cargo clippy --locked --all-targets -- -D warnings
+.\release.ps1
+```
+
+Use `.\release.ps1 -Architecture x64` or `.\release.ps1 -Architecture arm64` to select a target explicitly. The script produces the native executable and portable ZIP in `dist`. Tests generate their own small images to check actual codec round trips, EXIF rotation, transparency, resizing, limits, cancellation and mixed-batch recovery.
+
+### Build the Windows installer
+
+From the repository root in PowerShell 7.3 or later, with the .NET 8 SDK or newer:
+
+```powershell
+.\release.ps1 -Architecture x64
+.\installer\build.ps1 -Architecture x64
+```
+
+Use `arm64` in both commands for Windows on Arm. The installer script restores WiX 5.0.2
+in a temporary folder and checks the packaged executable against the ZIP before writing
+the MSI to `dist`.
