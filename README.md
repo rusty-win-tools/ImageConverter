@@ -53,6 +53,25 @@ Processing is offline, one file at a time. The app does not upload images, conta
 
 Use local drive paths, not network shares. Animated PNG, WebP and GIF and multi-page TIFF are rejected rather than silently reduced to one frame. Some specialized TIFF layouts are unsupported. Sources must be at most 48 megapixels, 16,384 pixels per side, 256 MiB on disk and 256 MiB of decoded pixels; working buffers require additional memory. Color output is 8-bit RGB or RGBA. Original metadata, including GPS, embedded color profiles and print resolution, is not copied. Keep the original for high-bit-depth or color-managed work.
 
+## Worksets and offline guide
+
+Open **Worksets** from the sidebar or press **Ctrl+Alt+J**. Search page names,
+saved worksets and the built-in guide. Press Enter to open the first matching page.
+Choose **Build**, add pages in the order you use them, rearrange the steps and
+save a named workset. Reopen it under **Saved** and choose a step to go there.
+Press **Ctrl+Alt+J** again to pick up at the next step. A step changes the view;
+it never automatically runs a command. Up to 24 worksets are stored locally in
+`worksets.txt` alongside appearance settings.
+
+To reuse inputs, drop them into the app first. **Attach last drop** adds up to
+64 local paths to a draft. Saving records the paths in plain text, not the files
+or unsaved changes. Review the list and use **Open inputs in this view** to send
+it through the normal drop handler. Existing format and item limits still apply.
+Removing a workset never removes source files.
+
+From Hub or a shortcut, `ImageConverter.exe --handoff "C:\Example\input"` routes local
+paths through the same import flow at startup. Use supported input types only.
+
 ## Build and test
 
 Use current stable Rust with the Windows MSVC target, Visual Studio C++ Build Tools and the Windows SDK (including `rc.exe`). For ARM64, install the matching Rust target and MSVC tools. From a developer PowerShell in this repository:
