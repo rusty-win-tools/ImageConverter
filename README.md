@@ -6,7 +6,7 @@ Convert a folder's worth of still images to new files on Windows. Preview the se
 
 ## Windows downloads
 
-Sign in to GitHub with access to this repository. Check **Settings > System > About > System type** if you're unsure which file to use.
+Choose the download that matches **Settings > System > About > System type**. No GitHub account is required.
 
 | Your PC | Installer | Portable |
 | --- | --- | --- |
@@ -17,7 +17,9 @@ Sign in to GitHub with access to this repository. Check **Settings > System > Ab
 - **Portable:** Extract the ZIP to a folder and run `ImageConverter.exe`. No setup is required.
 
 The [latest release](https://github.com/rusty-win-tools/ImageConverter/releases/latest) includes standalone executables and checksums.
-To check a download, compare its `Get-FileHash` result in PowerShell with the entry for that filename in `SHA256SUMS.txt`.
+To verify an MSI, ZIP or EXE, open PowerShell in your download folder and run
+`Get-FileHash .\ImageConverter-windows-x64.msi -Algorithm SHA256`, replacing the filename with yours.
+Compare the hash with the entry for that filename in `SHA256SUMS.txt` from the same release.
 
 Use Windows 10 or 11 with a graphics driver that supports OpenGL. No separate image codecs, administrator rights or account are required.
 
@@ -52,6 +54,25 @@ The app writes a staging file in the destination and publishes only a complete, 
 Processing is offline, one file at a time. The app does not upload images, contact a conversion service or store the queue, thumbnails or export list between sessions. Appearance and the session lock live under `%LOCALAPPDATA%\Rusty\ImageConverter`. Windows file dialogs, the clipboard and any sync software for folders you choose operate independently.
 
 Use local drive paths, not network shares. Animated PNG, WebP and GIF and multi-page TIFF are rejected rather than silently reduced to one frame. Some specialized TIFF layouts are unsupported. Sources must be at most 48 megapixels, 16,384 pixels per side, 256 MiB on disk and 256 MiB of decoded pixels; working buffers require additional memory. Color output is 8-bit RGB or RGBA. Original metadata, including GPS, embedded color profiles and print resolution, is not copied. Keep the original for high-bit-depth or color-managed work.
+
+## Worksets and offline guide
+
+Open **Worksets** from the sidebar or press **Ctrl+Alt+J**. Search page names,
+saved worksets and the built-in guide. Press Enter to open the first matching page.
+Choose **Build**, add pages in the order you use them, rearrange the steps and
+save a named workset. Reopen it under **Saved** and choose a step to go there.
+Press **Ctrl+Alt+J** again to pick up at the next step. A step changes the view;
+it never automatically runs a command. Up to 24 worksets are stored locally in
+`worksets.txt` alongside appearance settings.
+
+To reuse inputs, drop them into the app first. **Attach last drop** adds up to
+64 local paths to a draft. Saving records the paths in plain text, not the files
+or unsaved changes. Review the list and use **Open inputs in this view** to send
+it through the normal drop handler. Existing format and item limits still apply.
+Removing a workset never removes source files.
+
+From Hub or a shortcut, `ImageConverter.exe --handoff "C:\Example\input"` routes local
+paths through the same import flow at startup. Use supported input types only.
 
 ## Build and test
 
