@@ -17,7 +17,7 @@ public sealed partial class MainWindow
     private readonly Button reveal = new() { Content = "Show in folder", IsEnabled = false };
     private readonly Button selectedCopy = new() { Content = "Show saved file", Visibility = Visibility.Collapsed };
     private readonly TextBlock formatHelp = Note("");
-    private readonly TextBlock nameHint = Note("New copy: name - converted.png");
+    private readonly TextBlock nameHint = new() { Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap, FontSize = 13 };
     private readonly List<TextBlock> rowStates = [];
     private JsonElement? currentRow;
 
@@ -190,20 +190,25 @@ public sealed partial class MainWindow
         if (hostDialog || currentRow is not JsonElement row) return;
         var source = Note(row.GetProperty("path").GetString() ?? "");
         source.IsTextSelectionEnabled = true;
-        var info = new StackPanel { Spacing = 8, Children =
+        var info = new StackPanel { Spacing = 10, Children =
         {
-            source, Note(sourceDetails.Text),
-            new Image { Source = sourceImage.Source, Height = 204, Stretch = Stretch.Uniform },
-            Label("Current output settings"), Note(target.Text),
-            Label(row.GetProperty("status").GetString() ?? "")
+            Row(RustyUi.Badge("Source"), Label(summary.Text), RustyUi.Badge(row.GetProperty("status").GetString() ?? "")),
+            source, Note(sourceDetails.Text)
         }};
+        if (sourceImage.Source != null)
+            info.Children.Add(RustyUi.Inset(new Image { Source = sourceImage.Source, Height = 204, Stretch = Stretch.Uniform }));
+        info.Children.Add(Heading("Current output settings"));
+        info.Children.Add(Note(target.Text));
         if (row.GetProperty("saved") is { ValueKind: JsonValueKind.Object } saved)
         {
             var path = saved.GetProperty("path").GetString();
-            var text = Note($"{saved.GetProperty("details").GetString()} · {saved.GetProperty("bytes").GetInt64():N0} bytes\n{path}");
+            var text = Note(path ?? "");
             text.IsTextSelectionEnabled = true;
+            info.Children.Add(Heading("Saved copy"));
+            info.Children.Add(RustyUi.Cells((Note(saved.GetProperty("details").GetString() ?? ""), 1.3),
+                (RustyUi.Cell($"{saved.GetProperty("bytes").GetInt64():N0} bytes", true), 1)));
             info.Children.Add(text);
-            info.Children.Add(Across(ActionButton("Show in folder", () => ShowFileAsync(path)),
+            info.Children.Add(RustyUi.Toolbar(ActionButton("Show in folder", () => ShowFileAsync(path)),
                 ActionButton("Copy path", () => CopyPathAsync(path))));
         }
         else if (row.GetProperty("status").GetString() is "Failed" or "Canceled")
@@ -214,7 +219,7 @@ public sealed partial class MainWindow
         hostDialog = true;
         try
         {
-            var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, Title = "File details", CloseButtonText = "Close",
+            var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = Root.RequestedTheme, Title = "File details", CloseButtonText = "Close",
                 Content = new ScrollViewer { Content = info, MaxHeight = 460 } };
             await dialog.ShowAsync();
         }
@@ -223,14 +228,28 @@ public sealed partial class MainWindow
 
     private void BuildHelp()
     {
-        var body = new StackPanel { Spacing = 12 };
-        void Section(string title, string text) => body.Children.Add(Card(new StackPanel
-            { Spacing = 6, Children = { Heading(title), Note(text) } }));
-        Section("Batch workflow", "Drop up to 128 local images, or press Ctrl+O. Use Ctrl+D to choose a folder, or save beside the originals. Ctrl+Enter reviews the batch. Esc stops after the current codec operation. Only unsaved rows run until all have succeeded; Convert again then makes a new set. Files are never replaced.");
-        Section("Review", "Ctrl+Up or Ctrl+Down moves between rows. Select a preview, double-click a row or use Ctrl+I to inspect it. Delete removes the focused row. Clearing a list never deletes a file. The queue and saved list last for this session only.");
-        Section("Choose a format", "PNG and WebP are lossless. JPEG trades detail for file size. TIFF keeps a single uncompressed page and BMP uses opaque RGB. Orientation is applied before fitting. A long edge or bounding box never crops or enlarges your image.");
-        Section("Transparency and color", "A checkerboard shows transparency. PNG, WebP and TIFF can preserve it. Otherwise choose a white or black fill. Preview shows the source on that background, not JPEG artifacts. Copies have 8-bit channels and omit original metadata such as GPS and embedded profiles.");
-        Section("Still images only", "Animated PNG, WebP and GIF and multi-page TIFF are rejected. Each source must fit within 48 megapixels, 16,384 pixels per side, 256 MiB on disk and 256 MiB decoded.");
+        Grid Key(string keys, string task) => RustyUi.Cells((RustyUi.Badge(keys), 1), (Note(task), 1.8));
+        var review = Section(Heading("Batch shortcuts"),
+            Key("Ctrl+O", "Add local still images"), Key("Ctrl+D", "Choose the output folder"),
+            Key("Ctrl+↑ / ↓", "Move between rows"), Key("Ctrl+I", "Inspect the selected file"),
+            Key("Delete", "Remove the focused row"), Key("Ctrl+Enter", "Review the batch"),
+            Key("Esc", "Stop after the current codec operation"));
+        var workflow = Section(Heading("Working with a queue"),
+            Note("Drop up to 128 local images. Select a preview or double-click a row to inspect it. Choose a folder or save beside each original."),
+            Note("Convert retries unsaved rows. Once all rows succeed, Convert again creates a new set. Existing files are never replaced."),
+            Note("The queue and saved list last for this session. Clearing either list never deletes a file."));
+        var formats = Section(Heading("Choose a format"),
+            Note("PNG and WebP are lossless. JPEG trades detail for file size. TIFF keeps a single uncompressed page and BMP uses opaque RGB."),
+            Note("Orientation is applied before fitting. A long edge or bounding box never crops or enlarges your image."));
+        var color = Section(Heading("Transparency and color"),
+            Note("A checkerboard shows transparency. PNG, WebP and TIFF can preserve it. Otherwise choose white or black. The preview shows the source on that background, not JPEG artifacts."),
+            Note("Copies have 8-bit channels and omit original metadata such as GPS and embedded profiles."));
+        var limits = Section(Heading("Still images only"),
+            Note("Animated PNG, WebP and GIF and multi-page TIFF are rejected. Each source must fit within 48 megapixels, 16,384 pixels per side, 256 MiB on disk and 256 MiB decoded."));
+        var body = new StackPanel { Spacing = 12, Padding = new Thickness(0, 0, 6, 0), Children =
+        {
+            RustyUi.Pair(workflow, review, 680), RustyUi.Pair(formats, color, 680), limits
+        }};
         AddPage("How to convert", "\uE897", new ScrollViewer { Content = body },
             () => { historyVisible = false; return Task.CompletedTask; },
             ActionButton("Go to queue", () => { GoTo(0); return Task.CompletedTask; }));
