@@ -60,6 +60,13 @@ Processing is offline, one file at a time. The app does not upload images, conta
 
 Use local drive paths, not network shares. Animated PNG, WebP and GIF and multi-page TIFF are rejected rather than silently reduced to one frame. Some specialized TIFF layouts are unsupported. Sources must be at most 48 megapixels, 16,384 pixels per side, 256 MiB on disk and 256 MiB of decoded pixels; working buffers require additional memory. Color output is 8-bit RGB or RGBA. Original metadata, including GPS, embedded color profiles and print resolution, is not copied. Keep the original for high-bit-depth or color-managed work.
 
+## App updates
+
+**App updates > Check for updates** compares this copy with the latest stable release on GitHub.
+Turn on **Check automatically** for daily checks while the app is open and an in-app notice for each new version.
+Checks are optional and off by default. They request only this app's public release address, never upload
+your files or install anything. Check preferences and results are saved locally.
+
 ## Worksets and offline guide
 
 Open **Worksets** from the sidebar or press **Ctrl+Alt+J**. Search page names,
