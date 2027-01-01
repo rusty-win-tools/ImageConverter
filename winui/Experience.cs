@@ -17,15 +17,23 @@ public sealed partial class MainWindow
     private readonly ListView outputs = new() { SelectionMode = ListViewSelectionMode.Single };
     private readonly Image sourceImage = new() { Stretch = Stretch.Uniform };
     private readonly Image outputImage = new() { Stretch = Stretch.Uniform };
-    private readonly TextBlock hint = Note("Drop PNG, JPEG, WebP, BMP, TIFF or still GIF files here.");
-    private readonly TextBlock summary = Label("Choose images to convert");
-    private readonly TextBlock sourceDetails = Caption("Processing stays on this PC.");
+    private readonly Grid activeQueue = new() { Visibility = Visibility.Collapsed };
+    private readonly Border queueEmpty = RustyUi.Empty("\uEB9F", "Drop images to convert",
+        "Add up to 128 local PNG, JPEG, WebP, BMP, TIFF or still GIF files. Review the first image and choose settings for the batch.");
+    private readonly TextBlock hint = Note("");
+    private readonly TextBlock summary = Label("");
+    private readonly TextBlock sourceDetails = Caption("");
     private readonly TextBlock queueHeading = Heading("Queue");
-    private readonly TextBlock target = Label("No image selected");
+    private readonly TextBlock target = Note("Select a file to see its output size.");
     private readonly TextBlock location = Note("Beside each original");
     private readonly TextBlock detail = Note("");
-    private readonly TextBlock historyDetail = Note("Converted copies appear here during this session.");
-    private readonly TextBlock status = Caption("");
+    private readonly Border selection = new() { Visibility = Visibility.Collapsed };
+    private readonly Grid savedFiles = new() { Visibility = Visibility.Collapsed };
+    private readonly Border historyEmpty = RustyUi.Empty("\uE8B7", "No copies saved yet",
+        "Converted files appear here for this session. Return to Convert images or drop images to start a batch.");
+    private readonly TextBlock historyTitle = Heading("Saved preview");
+    private readonly TextBlock historyDetail = Note("");
+    private readonly TextBlock status = Caption("Still images · local drives only");
     private readonly ProgressBar progress = new() { Maximum = 1, Visibility = Visibility.Collapsed };
     private readonly Button cancel = new() { Content = "Cancel", Visibility = Visibility.Collapsed };
     private readonly Button convert = new() { Content = "Convert", IsEnabled = false };
@@ -47,37 +55,88 @@ public sealed partial class MainWindow
     private static ComboBox Choice(string label, params string[] values) =>
         new() { Header = label, ItemsSource = values, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
     private static NumberBox Dimension(string label, int value) =>
-        new() { Header = label, MinWidth = 0, Width = 91, Value = value, Minimum = 1, Maximum = 16384 };
+        new() { Header = label, MinWidth = 0, Value = value, Minimum = 1, Maximum = 16384 };
 
-    private static StackPanel Across(params UIElement[] items)
+    private static Border Section(params UIElement[] items)
     {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        foreach (var item in items) row.Children.Add(item);
-        return row;
+        var content = new StackPanel { Spacing = 8 };
+        foreach (var item in items) content.Children.Add(item);
+        return Card(content);
     }
 
-    private static Grid Split(FrameworkElement main, FrameworkElement rail, double railWidth)
+    private static Grid Split(FrameworkElement main, FrameworkElement rail, bool history = false)
     {
-        var grid = new Grid { ColumnSpacing = 14 };
+        var grid = new Grid { ColumnSpacing = 12 };
         grid.ColumnDefinitions.Add(new ColumnDefinition());
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(railWidth) });
+        var side = new ColumnDefinition { Width = new GridLength(280) };
+        grid.ColumnDefinitions.Add(side);
+        grid.RowDefinitions.Add(new RowDefinition());
+        var lower = new RowDefinition { Height = new GridLength(0) };
+        grid.RowDefinitions.Add(lower);
         Grid.SetColumn(rail, 1);
         grid.Children.Add(main);
         grid.Children.Add(rail);
+        grid.SizeChanged += (_, e) =>
+        {
+            double available = e.NewSize.Width;
+            bool stack = available < 680;
+            grid.ColumnSpacing = stack ? 0 : 12;
+            grid.RowSpacing = stack ? 12 : 0;
+            Grid.SetColumn(rail, stack ? 0 : 1);
+            Grid.SetRow(rail, stack ? 1 : 0);
+            side.Width = new GridLength(stack ? 0 : history ? available * .41 : Math.Clamp(available * .31, 268, 330));
+            lower.Height = stack ? new GridLength(history ? 1 : .6, GridUnitType.Star) : new GridLength(0);
+        };
         return grid;
     }
 
-    private static Grid Layout(FrameworkElement title, FrameworkElement center, FrameworkElement footer)
+    private static Grid FileColumns(FrameworkElement file, FrameworkElement details, FrameworkElement state, bool header = false)
+    {
+        var row = RustyUi.Cells((file, 2.6), (details, 2.2), (state, 1.7));
+        row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        row.SizeChanged += (_, e) =>
+        {
+            bool compact = e.NewSize.Width < 485;
+            Grid.SetColumnSpan(file, compact ? 2 : 1);
+            Grid.SetColumn(details, compact ? 0 : 1);
+            Grid.SetColumnSpan(details, compact ? 3 : 1);
+            Grid.SetRow(details, compact ? 1 : 0);
+            details.Visibility = ShowIf(!header || !compact);
+            if (details is TextBlock text) text.TextAlignment = compact ? TextAlignment.Left : TextAlignment.Right;
+        };
+        return row;
+    }
+
+    private static Border FileHeader(string first, string second, string third, bool numeric)
+    {
+        var head = RustyUi.Inset(FileColumns(RustyUi.Cell(first, muted: true), RustyUi.Cell(second, true, true),
+            RustyUi.Cell(third, numeric, true), header: true));
+        head.Padding = new Thickness(10, 4, 12, 4);
+        return head;
+    }
+
+    private static ListViewItem FileItem(Grid line, string path)
+    {
+        var item = new ListViewItem { Style = StyleFor("ResultItem"), Padding = new Thickness(10, 4, 12, 4), Content = line, Tag = path };
+        ToolTipService.SetToolTip(item, path);
+        return item;
+    }
+
+    private static Grid Layout(FrameworkElement title, FrameworkElement center, FrameworkElement? footer = null)
     {
         var grid = new Grid { RowSpacing = 9 };
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grid.RowDefinitions.Add(new RowDefinition());
-        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         Grid.SetRow(center, 1);
-        Grid.SetRow(footer, 2);
         grid.Children.Add(title);
         grid.Children.Add(center);
-        grid.Children.Add(footer);
+        if (footer != null)
+        {
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            Grid.SetRow(footer, 2);
+            grid.Children.Add(footer);
+        }
         return grid;
     }
 
@@ -116,7 +175,12 @@ public sealed partial class MainWindow
         AutomationProperties.SetName(outputs, "Converted files");
         AutomationProperties.SetName(sourceImage, "Source on the selected background");
         AutomationProperties.SetName(outputImage, "Saved file preview");
+        AutomationProperties.SetName(progress, "Image processing progress");
         var add = ActionButton("Add files", () => RunAsync(AddFilesAsync));
+        ToolTipService.SetToolTip(add, "Add image files (Ctrl+O)");
+        ToolTipService.SetToolTip(convert, "Review and convert the batch (Ctrl+Enter)");
+        ToolTipService.SetToolTip(cancel, "Stop after the current operation (Esc)");
+        ToolTipService.SetToolTip(inspectButton, "Inspect this image (Ctrl+I)");
         convert.Style = StyleFor("AccentButtonStyle");
         convert.Click += async (_, _) => await GuardAsync(() => RunAsync(ConvertAsync));
         cancel.Click += (_, _) => stop = true;
@@ -127,40 +191,62 @@ public sealed partial class MainWindow
         };
         var remove = ActionButton("Remove", () => RunAsync(() => SendAsync(new { op = "remove" })));
         var clear = ActionButton("Clear", () => RunAsync(() => SendAsync(new { op = "clear" })));
-        var list = Layout(Row(queueHeading, Caption(""), Across(remove, clear)), queue, status);
+        ToolTipService.SetToolTip(remove, "Remove the selected row (Delete)");
+        var actions = Row(queueHeading, new Grid(), RustyUi.Toolbar(remove, clear));
+        var list = Layout(new StackPanel { Spacing = 6, Children =
+        {
+            actions, FileHeader("Source file", "Pixels · size", "Status", false)
+        }}, queue);
+        status.TextWrapping = TextWrapping.Wrap;
+        status.TextTrimming = TextTrimming.None;
         hint.HorizontalAlignment = HorizontalAlignment.Center;
         hint.VerticalAlignment = VerticalAlignment.Center;
-        var preview = Layout(Row(Caption(""), summary, inspectButton), new Grid { Children = { sourceImage, hint } }, sourceDetails);
-        var work = new Grid { RowSpacing = 12 };
-        work.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1.35, GridUnitType.Star) });
-        work.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        work.Children.Add(Card(preview));
+        var board = RustyUi.Inset(new Grid { Children = { sourceImage, hint } });
+        board.Padding = new Thickness(4);
+        var preview = Layout(Row(RustyUi.Badge("Source"), summary, inspectButton), board, sourceDetails);
+        activeQueue.RowSpacing = 12;
+        activeQueue.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1.15, GridUnitType.Star) });
+        activeQueue.RowDefinitions.Add(new RowDefinition());
+        var previewCard = Card(preview);
+        previewCard.Padding = new Thickness(12);
+        activeQueue.Children.Add(previewCard);
         var listCard = Card(list);
+        listCard.Padding = new Thickness(12, 8, 12, 8);
         Grid.SetRow(listCard, 1);
-        work.Children.Add(listCard);
+        activeQueue.Children.Add(listCard);
+        queueEmpty.MaxWidth = 460;
+        queueEmpty.VerticalAlignment = VerticalAlignment.Center;
+        var work = new Grid { Children = { activeQueue, queueEmpty } };
         var choose = ActionButton("Choose folder", () => RunAsync(DestinationAsync));
+        ToolTipService.SetToolTip(choose, "Choose an output folder (Ctrl+D)");
         var beside = ActionButton("Reset", () =>
         {
             folder = null;
             location.Text = "Beside each original";
             return Task.CompletedTask;
         });
-        var tools = new StackPanel { Spacing = 9, Children = {
-            Row(Heading("Output"), Caption(""), ActionButton("Defaults", () => RunAsync(DefaultsAsync))),
-            format, formatHelp, quality, stronger, alpha, matte, sizing, Across(width, height),
-            Note("Preserve proportions · shrink only"), target,
-            Heading("Save to"), location, Across(choose, beside),
-            nameHint, Note("Writes new, numbered copies. Source metadata is not copied."),
-            Heading("Selection"), detail, selectedCopy
+        location.IsTextSelectionEnabled = detail.IsTextSelectionEnabled = true;
+        var dimensions = RustyUi.Cells((width, 1), (height, 1));
+        sizing.SelectionChanged += (_, _) => Grid.SetColumnSpan(width, sizing.SelectedIndex == 1 ? 2 : 1);
+        selection.Child = Section(Heading("Selection"), detail, selectedCopy);
+        var tools = new StackPanel { Spacing = 12, Children =
+        {
+            Section(Row(Heading("Output"), new Grid(), ActionButton("Defaults", () => RunAsync(DefaultsAsync))),
+                format, formatHelp, quality, stronger, alpha, matte),
+            Section(sizing, dimensions, Note("Keep proportions · shrink only"), RustyUi.Inset(target)),
+            Section(Heading("Save to"), location, RustyUi.Toolbar(choose, beside), nameHint,
+                Note("Copies are numbered as needed. Source metadata is not copied.")),
+            selection
         }};
-        editing.Content = Split(work, new ScrollViewer { Content = Card(tools) }, 260);
+        editing.Content = Split(work, new ScrollViewer { Content = tools, Padding = new Thickness(0, 0, 6, 0) });
         var body = new Grid { RowSpacing = 6 };
         body.RowDefinitions.Add(new RowDefinition());
         body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        Grid.SetRow(progress, 1);
+        var footer = new StackPanel { Spacing = 4, Children = { status, progress } };
+        Grid.SetRow(footer, 1);
         body.Children.Add(editing);
-        body.Children.Add(progress);
-        AddPage("Convert images", "\uEB9F", body, () => { historyVisible = false; return Task.CompletedTask; }, Across(add, convert, cancel));
+        body.Children.Add(footer);
+        AddPage("Convert images", "\uEB9F", body, () => { historyVisible = false; return Task.CompletedTask; }, RustyUi.Toolbar(add, convert, cancel));
         ConnectSettings();
         BuildHistory();
         BuildHelp();
@@ -248,7 +334,8 @@ public sealed partial class MainWindow
         int failed = result.GetProperty("failed").GetInt32();
         int skipped = result.GetProperty("skipped").GetInt32();
         if (skipped > 0) Notify($"Skipped {skipped} duplicates.", InfoBarSeverity.Warning);
-        nameHint.Text = $"New copy: name - converted.{result.GetProperty("extension").GetString()}";
+        queueEmpty.Visibility = ShowIf(rowCount == 0);
+        activeQueue.Visibility = selection.Visibility = nameHint.Visibility = ShowIf(rowCount > 0);
         queueHeading.Text = $"Queue · {rowCount}/128";
         convert.Content = rowCount == 0 ? "Convert" : pending == 0 ? "Convert again" : $"Convert ({pending})";
         inspectButton.IsEnabled = convert.IsEnabled = rowCount > 0;
@@ -258,15 +345,13 @@ public sealed partial class MainWindow
         rowStates.Clear();
         foreach (var row in rows.EnumerateArray())
         {
-            var state = Caption(row.GetProperty("status").GetString() ?? "");
+            var state = RustyUi.Cell(row.GetProperty("status").GetString() ?? "");
             rowStates.Add(state);
-            var name = Label(row.GetProperty("name").GetString() ?? "");
-            var caption = Caption(row.GetProperty("summary").GetString() ?? row.GetProperty("path").GetString() ?? "");
-            var line = Row(new FontIcon { Glyph = "\uEB9F", FontSize = 15 },
-                new StackPanel { Children = { name, caption } }, state);
-            var item = new ListViewItem { Content = line, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+            var file = RustyUi.Cell(row.GetProperty("name").GetString() ?? "");
+            var path = row.GetProperty("path").GetString() ?? "";
+            var sizes = RustyUi.Cell(row.GetProperty("summary").GetString() ?? "Unavailable", true, true);
+            var item = FileItem(FileColumns(file, sizes, state), path);
             item.ContextFlyout = ConverterMenu(queue.Items.Count, row);
-            ToolTipService.SetToolTip(item, row.GetProperty("path").GetString());
             queue.Items.Add(item);
         }
         int canceled = rows.EnumerateArray().Count(row => row.GetProperty("status").GetString() == "Canceled");
@@ -277,10 +362,7 @@ public sealed partial class MainWindow
         hint.Visibility = Visibility.Visible;
         if (rowCount == 0)
         {
-            summary.Text = "Choose images to convert";
-            sourceDetails.Text = "Processing stays on this PC.";
-            hint.Text = "Drop PNG, JPEG, WebP, BMP, TIFF or still GIF files here.";
-            target.Text = "No image selected";
+            target.Text = "Select a file to see its output size.";
             return;
         }
         int index = result.GetProperty("selected").GetInt32();
@@ -294,17 +376,21 @@ public sealed partial class MainWindow
             selectedCopy.Visibility = Visibility.Visible;
         }
         summary.Text = selected.GetProperty("name").GetString() ?? "";
-        detail.Text = $"{selected.GetProperty("path").GetString()}\n{selected.GetProperty("details").GetString()}";
+        ToolTipService.SetToolTip(summary, selected.GetProperty("path").GetString());
+        nameHint.Text = $"Naming pattern: {Path.GetFileNameWithoutExtension(summary.Text)} - converted.{result.GetProperty("extension").GetString()}";
+        detail.Text = $"{selected.GetProperty("path").GetString()}\n{selected.GetProperty("details").GetString()}".TrimEnd();
         var preview = result.GetProperty("preview");
         if (preview.ValueKind == JsonValueKind.Null)
         {
-            hint.Text = result.GetProperty("message").GetString() ?? "Cannot preview this file.";
+            hint.Text = result.GetProperty("message").GetString() is { Length: > 0 } message ? message : "Cannot preview this file.";
             sourceDetails.Text = target.Text = "Preview unavailable";
+            ToolTipService.SetToolTip(sourceDetails, hint.Text);
             return;
         }
         hint.Visibility = Visibility.Collapsed;
         sourceImage.Source = await BitmapAsync(preview);
         sourceDetails.Text = $"{preview.GetProperty("summary").GetString()} · {preview.GetProperty("details").GetString()}";
+        ToolTipService.SetToolTip(sourceDetails, sourceDetails.Text);
         target.Text = preview.GetProperty("target").GetString() ?? "";
     }
 
@@ -351,6 +437,8 @@ public sealed partial class MainWindow
                 copy.IsEnabled = reveal.IsEnabled = false;
                 savedPath = ((ListViewItem)outputs.Items[index]).Tag as string;
                 historyDetail.Text = savedPath ?? "";
+                historyTitle.Text = Path.GetFileName(historyDetail.Text);
+                ToolTipService.SetToolTip(historyTitle, savedPath);
                 copy.IsEnabled = reveal.IsEnabled = !string.IsNullOrWhiteSpace(savedPath);
                 outputImage.Source = await BitmapAsync(await CallAsync(new { op = "output", index }));
             }));
@@ -365,14 +453,21 @@ public sealed partial class MainWindow
             await CallAsync(new { op = "clear_history" });
             await HistoryAsync();
         }));
-        var pane = Layout(Heading("Saved preview"), outputImage, historyDetail);
-        var board = Split(Card(outputs), Card(pane), 310);
+        historyDetail.IsTextSelectionEnabled = true;
+        var image = RustyUi.Inset(outputImage);
+        image.Padding = new Thickness(4);
+        var pane = Layout(historyTitle, image, new ScrollViewer { Content = historyDetail, MaxHeight = 90 });
+        var results = Layout(FileHeader("Saved copy", "Output", "KiB", true), outputs);
+        savedFiles.Children.Add(Split(Card(results), Card(pane), history: true));
+        historyEmpty.MaxWidth = 460;
+        historyEmpty.VerticalAlignment = VerticalAlignment.Center;
+        var board = new Grid { Children = { savedFiles, historyEmpty } };
         AddPage("Saved files", "\uE8B7", board, async () =>
         {
             historyVisible = true;
             if (busy) { Notify("Finish conversion or return to Convert images to cancel."); return; }
             await RunAsync(HistoryAsync);
-        }, Across(copy, reveal, clear));
+        }, RustyUi.Toolbar(copy, reveal, clear));
     }
 
     private async Task HistoryAsync()
@@ -382,23 +477,23 @@ public sealed partial class MainWindow
         outputs.Items.Clear();
         savedPath = null;
         copy.IsEnabled = reveal.IsEnabled = false;
-        historyDetail.Text = result.GetArrayLength() == 0 ? "Converted copies appear here during this session." : "Select a converted file to view it.";
+        savedFiles.Visibility = ShowIf(result.GetArrayLength() > 0);
+        historyEmpty.Visibility = ShowIf(result.GetArrayLength() == 0);
+        historyTitle.Text = "Saved preview";
+        ToolTipService.SetToolTip(historyTitle, null);
+        historyDetail.Text = "Select a copy to view it. Double-click to show it in its folder.";
         foreach (var item in result.EnumerateArray())
         {
             string path = item.GetProperty("path").GetString() ?? "";
-            var text = new StackPanel { Spacing = 3, Children =
-            {
-                Label(Path.GetFileName(path)),
-                Caption($"{item.GetProperty("details").GetString()} · {item.GetProperty("bytes").GetInt64() / 1024d:N1} KiB"),
-                Caption(path)
-            }};
-            var row = new ListViewItem { Content = text, Tag = path, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+            var name = new StackPanel { Spacing = 2, Children = { RustyUi.Cell(Path.GetFileName(path)), Caption(path) } };
+            var details = RustyUi.Cell(item.GetProperty("details").GetString() ?? "", true, true);
+            var size = RustyUi.Cell($"{item.GetProperty("bytes").GetInt64() / 1024d:N1}", true);
+            var row = FileItem(FileColumns(name, details, size), path);
             var show = new MenuFlyoutItem { Text = "Show in folder" };
             var copyPath = new MenuFlyoutItem { Text = "Copy path" };
             show.Click += async (_, _) => await GuardAsync(() => ShowFileAsync(path));
             copyPath.Click += async (_, _) => await GuardAsync(() => CopyPathAsync(path));
             row.ContextFlyout = new MenuFlyout { Items = { show, copyPath } };
-            ToolTipService.SetToolTip(row, path);
             outputs.Items.Add(row);
         }
     }
